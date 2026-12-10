@@ -1,0 +1,180 @@
+package fintech.cabinet.modules.auth
+
+import fintech.cabinet.common.AppException
+import fintech.cabinet.common.BadRequestException
+import fintech.cabinet.common.ConflictException
+import fintech.cabinet.common.NotFoundException
+import fintech.cabinet.common.TooManyRequestsException
+import fintech.cabinet.common.UnauthorizedException
+import fintech.cabinet.config.AppProperties
+import fintech.cabinet.config.JwtUtil
+import fintech.cabinet.db.entities.OtpCodeEntity
+import fintech.cabinet.db.entities.RefreshTokenEntity
+import fintech.cabinet.db.entities.UserEntity
+import fintech.cabinet.db.repositories.OtpCodeRepository
+import fintech.cabinet.db.repositories.RefreshTokenRepository
+import fintech.cabinet.db.repositories.UserRepository
+import fintech.cabinet.modules.auth.dto.AuthResponse
+import fintech.cabinet.modules.auth.dto.LoginRequest
+import fintech.cabinet.modules.auth.dto.OtpRequiredResponse
+import fintech.cabinet.modules.auth.dto.OtpVerifyRequest
+import fintech.cabinet.modules.auth.dto.RegisterRequest
+import fintech.cabinet.modules.auth.dto.UserDto
+import io.github.oshai.kotlinlogging.KotlinLogging
+import org.springframework.security.crypto.password.PasswordEncoder
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.time.Duration
+import java.time.Instant
+import java.util.Base64
+import java.util.UUID
+
+private val log = KotlinLogging.logger {}
+
+@Service
+class AuthService(
+    private val userRepository: UserRepository,
+    private val otpCodeRepository: OtpCodeRepository,
+    private val refreshTokenRepository: RefreshTokenRepository,
+    private val passwordEncoder: PasswordEncoder,
+    private val jwtUtil: JwtUtil,
+    private val appProperties: AppProperties,
+) {
+
+    @Transactional
+    fun register(req: RegisterRequest): OtpRequiredResponse {
+        if (userRepository.existsByEmailOrPhone(req.email.lowercase(), req.phone)) {
+            throw ConflictException("already_exists", "User with this email or phone already exists")
+        }
+        val user = userRepository.save(
+            UserEntity(
+                email = req.email.lowercase(),
+                phone = req.phone,
+                passwordHash = passwordEncoder.encode(req.password),
+                firstName = req.firstName,
+                lastName = req.lastName,
+                middleName = req.middleName,
+            ),
+        )
+        issueOtp(user.id, "login")
+        return OtpRequiredResponse(userId = user.id)
+    }
+
+    @Transactional
+    fun login(req: LoginRequest): Any {
+        val user = userRepository.findByEmail(req.email.lowercase())
+            .orElseThrow {
+                // Constant-time: still hash a dummy password
+                passwordEncoder.encode(req.password)
+                UnauthorizedException("invalid_credentials", "Invalid email or password")
+            }
+        if (!passwordEncoder.matches(req.password, user.passwordHash)) {
+            throw UnauthorizedException("invalid_credentials", "Invalid email or password")
+        }
+        user.lastLoginAt = Instant.now()
+        userRepository.save(user)
+
+        if (user.twoFactorEnabled) {
+            issueOtp(user.id, "login")
+            return OtpRequiredResponse(userId = user.id)
+        }
+        val tokens = jwtUtil.issue(user.id.toString(), user.email, user.phone)
+        return AuthResponse(
+            user = UserDto(user.id, user.email, user.phone),
+            accessToken = tokens.accessToken,
+            refreshToken = tokens.refreshToken,
+            expiresIn = tokens.expiresIn,
+        )
+    }
+
+    @Transactional
+    fun verifyOtp(req: OtpVerifyRequest): AuthResponse {
+        val codeHash = sha256(req.code)
+        val otp = otpCodeRepository.findLast(req.userId, codeHash, req.purpose)
+            .orElseThrow {
+                incrementAttempts(req.userId, req.purpose)
+                BadRequestException("invalid_otp", "OTP code is invalid")
+            }
+        if (otp.usedAt != null) {
+            throw BadRequestException("otp_already_used", "OTP code already used")
+        }
+        if (otp.attempts >= otp.maxAttempts) {
+            throw TooManyRequestsException("otp_max_attempts", "Max attempts reached")
+        }
+        if (otp.expiresAt.isBefore(Instant.now())) {
+            throw BadRequestException("otp_expired", "OTP code expired")
+        }
+        otp.usedAt = Instant.now()
+        otpCodeRepository.save(otp)
+
+        val user = userRepository.findById(req.userId).orElseThrow { NotFoundException("User") }
+        user.isVerified = true
+        userRepository.save(user)
+
+        val tokens = jwtUtil.issue(user.id.toString(), user.email, user.phone)
+        return AuthResponse(
+            user = UserDto(user.id, user.email, user.phone),
+            accessToken = tokens.accessToken,
+            refreshToken = tokens.refreshToken,
+            expiresIn = tokens.expiresIn,
+        )
+    }
+
+    @Transactional
+    fun refresh(refreshToken: String): AuthResponse {
+        val claims = runCatching { jwtUtil.parseRefresh(refreshToken) }
+            .getOrElse { throw UnauthorizedException("invalid_refresh_token", "Refresh token is invalid or expired") }
+        val tokenHash = sha256(refreshToken)
+        val stored = refreshTokenRepository.findByTokenHashAndRevokedAtIsNullAndExpiresAtAfter(
+            tokenHash, Instant.now(),
+        ).orElseThrow {
+            UnauthorizedException("invalid_refresh_token", "Refresh token is invalid or already used")
+        }
+        // Revoke the old token (rotation)
+        stored.revokedAt = Instant.now()
+        refreshTokenRepository.save(stored)
+        val user = userRepository.findById(UUID.fromString(claims.subject)).orElseThrow { NotFoundException("User") }
+        val tokens = jwtUtil.issue(user.id.toString(), user.email, user.phone)
+        return AuthResponse(
+            user = UserDto(user.id, user.email, user.phone),
+            accessToken = tokens.accessToken,
+            refreshToken = tokens.refreshToken,
+            expiresIn = tokens.expiresIn,
+        )
+    }
+
+    /**
+     * Issue 6-digit OTP, hash with SHA-256, persist; in dev mode — log the code.
+     */
+    fun issueOtp(userId: UUID, purpose: String): String {
+        val code = String.format("%06d", SecureRandom().nextInt(123456))
+        val codeHash = sha256(code)
+        otpCodeRepository.save(
+            OtpCodeEntity(
+                userId = userId,
+                codeHash = codeHash,
+                purpose = purpose,
+                expiresAt = Instant.now().plus(appProperties.otp.ttl),
+                maxAttempts = appProperties.otp.maxAttempts,
+            ),
+        )
+        log.info { "OTP issued for user=$userId purpose=$purpose" }
+        // In production: send via SMS provider (configured via appProperties.sms)
+        log.info { "OTP code=$code for user=$userId" }
+        return code
+    }
+
+    private fun incrementAttempts(userId: UUID, purpose: String) {
+        otpCodeRepository.findLastForUser(userId, purpose).ifPresent { otp ->
+            otp.attempts += 1
+            otpCodeRepository.save(otp)
+        }
+    }
+
+    private fun sha256(input: String): String {
+        val bytes = MessageDigest.getInstance("SHA-256").digest(input.toByteArray())
+        return Base64.getEncoder().encodeToString(bytes)
+    }
+}

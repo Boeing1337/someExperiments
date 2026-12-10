@@ -1,0 +1,166 @@
+# GitLab CI/CD pipeline for FinTech Personal Cabinet
+# Backend: Kotlin + Spring Boot + Gradle
+# Frontend: React + TypeScript + Vite
+#
+# Stages: ktlint → test → build → deploy-staging → canary → deploy-prod
+
+stages:
+  - lint
+  - test
+  - build
+  - deploy-staging
+  - canary
+  - deploy-prod
+
+variables:
+  DOCKER_REGISTRY: ${CI_REGISTRY_IMAGE}
+  GRADLE_OPTS: "-Dorg.gradle.daemon=false -Dorg.gradle.caching=true -Dorg.gradle.parallel=true"
+  POSTGRES_HOST: postgres
+  POSTGRES_DB: fintech_test
+  POSTGRES_USER: fintech
+  POSTGRES_PASSWORD: test_password
+  REDIS_HOST: redis
+  JWT_ACCESS_SECRET: ci_access_secret_min_32_chars_long_dummy
+  JWT_REFRESH_SECRET: ci_refresh_secret_min_32_chars_long_dummy
+  SMS_PROVIDER_API_KEY: ci_dummy
+
+# ---- Backend: ktlint + tests ----
+backend:lint:
+  stage: lint
+  image: gradle:8.10-jdk21-alpine
+  script:
+    - cd backend
+    - gradle ktlintCheck --no-daemon
+  cache:
+    key:
+      files:
+        - backend/build.gradle.kts
+    paths:
+      - backend/.gradle/
+      - backend/build/
+  only:
+    - main
+    - merge_requests
+
+backend:test:
+  stage: test
+  image: gradle:8.10-jdk21-alpine
+  services:
+    - postgres:15-alpine
+    - redis:7-alpine
+    - rabbitmq:3-management-alpine
+  script:
+    - cd backend
+    - gradle test jacocoTestReport --no-daemon
+  artifacts:
+    when: always
+    reports:
+      junit: backend/build/test-results/test/**/*.xml
+      coverage_report:
+        coverage_format: cobertura
+        path: backend/build/reports/jacoco/test/jacocoTestReport.xml
+    paths:
+      - backend/build/reports/
+    expire_in: 1 week
+  coverage: '/Line coverage:\s*([0-9.]+)%/'
+  only:
+    - main
+    - merge_requests
+
+# ---- Frontend: lint + tests ----
+frontend:lint:
+  stage: lint
+  image: node:20-alpine
+  script:
+    - cd frontend && npm ci --no-audit --no-fund && npm run lint
+  cache:
+    key:
+      files:
+        - frontend/package-lock.json
+    paths:
+      - frontend/node_modules/
+  only:
+    - main
+    - merge_requests
+
+frontend:test:
+  stage: test
+  image: node:20-alpine
+  script:
+    - cd frontend && npm ci --no-audit --no-fund && npm test -- --watchAll=false
+  only:
+    - main
+    - merge_requests
+
+# ---- Build Docker images ----
+backend:build:
+  stage: build
+  image: docker:24
+  services: [docker:24-dind]
+  script:
+    - docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY
+    - docker build -t $DOCKER_REGISTRY/backend:$CI_COMMIT_SHA ./backend
+    - docker push $DOCKER_REGISTRY/backend:$CI_COMMIT_SHA
+  only:
+    - main
+
+frontend:build:
+  stage: build
+  image: docker:24
+  services: [docker:24-dind]
+  script:
+    - docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY
+    - docker build -t $DOCKER_REGISTRY/frontend:$CI_COMMIT_SHA ./frontend
+    - docker push $DOCKER_REGISTRY/frontend:$CI_COMMIT_SHA
+  only:
+    - main
+
+# ---- Deploy to staging ----
+deploy:staging:
+  stage: deploy-staging
+  image: bitnami/kubectl:1.28
+  script:
+    - kubectl --context=staging set image deployment/fintech-backend backend=$DOCKER_REGISTRY/backend:$CI_COMMIT_SHA
+    - kubectl --context=staging set image deployment/fintech-frontend frontend=$DOCKER_REGISTRY/frontend:$CI_COMMIT_SHA
+    - kubectl --context=staging rollout status deployment/fintech-backend --timeout=180s
+  environment:
+    name: staging
+    url: https://staging.fintech.local
+  only:
+    - main
+
+# ---- Canary 10% ----
+deploy:canary:
+  stage: canary
+  image: bitnami/kubectl:1.28
+  script:
+    - kubectl --context=prod set image deployment/fintech-backend-canary backend=$DOCKER_REGISTRY/backend:$CI_COMMIT_SHA
+    - kubectl --context=prod patch virtualservice fintech --type=merge -p '{"spec":{"http":[{"route":[{"destination":{"host":"fintech-backend","subset":"stable"},"weight":90},{"destination":{"host":"fintech-backend","subset":"canary"},"weight":10}]}]}}'
+    - sleep 1800
+    - |
+      ERR_RATE=$(curl -s https://grafana.fintech.local/api/datasources/proxy/1/api/v1/query?query=rate:http_requests_total:code=5xx | jq -r '.data.result[0].value[1]')
+      if [ "$(echo "$ERR_RATE > 0.01" | bc -l)" = "1" ]; then
+        echo "Canary error rate too high — rolling back"
+        kubectl --context=prod patch virtualservice fintech --type=merge -p '{"spec":{"http":[{"route":[{"destination":{"host":"fintech-backend","subset":"stable"},"weight":100}]}]}}'
+        exit 1
+      fi
+  environment:
+    name: production-canary
+  only:
+    - main
+  when: manual
+
+# ---- Full prod deploy ----
+deploy:prod:
+  stage: deploy-prod
+  image: bitnami/kubectl:1.28
+  script:
+    - kubectl --context=prod set image deployment/fintech-backend backend=$DOCKER_REGISTRY/backend:$CI_COMMIT_SHA
+    - kubectl --context=prod set image deployment/fintech-frontend frontend=$DOCKER_REGISTRY/frontend:$CI_COMMIT_SHA
+    - kubectl --context=prod rollout status deployment/fintech-backend --timeout=300s
+  environment:
+    name: production
+    url: https://fintech.local
+  only:
+    - main
+  when: manual

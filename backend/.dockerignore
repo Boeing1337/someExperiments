@@ -1,0 +1,10 @@
+.gradle/
+build/
+!gradle-wrapper.jar
+!gradle-wrapper.properties
+*.iml
+.idea/
+.vscode/
+*.log
+.env*
+!.env.example

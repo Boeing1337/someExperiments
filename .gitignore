@@ -1,0 +1,44 @@
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Build artifacts
+dist/
+build/
+**/*.js.map
+**/*.d.ts
+!vite.config.ts
+!jest.config.js
+**/.vite/
+
+# Coverage
+coverage/
+.nyc_output/
+
+# Environment
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+
+# Logs
+*.log
+logs/
+pino-*.log
+
+# Docker
+.docker/
+
+# CI/CD
+.gitlab/cache/
+
+# Tests
+test-results/
+playwright-report/
