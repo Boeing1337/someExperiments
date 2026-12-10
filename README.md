@@ -201,6 +201,5 @@ cd backend
 ## Лицензия
 
 Учебный проект. Использование в коммерческих целях не предполагается.
-#   s o m e E x p e r i m e n t s  
- #   s o m e E x p e r i m e n t s  
- 
+# someExperiments
+# someExperiments

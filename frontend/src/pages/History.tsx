@@ -1,11 +1,26 @@
 import { useState } from 'react';
-import { Box, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography, Button } from '@mui/material';
+import { Box, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography, Button } from '@mui/material';
 import { useGetHistoryQuery } from '../api/api';
+import type { HistoryParams, TransactionDto } from '../api/api';
+import { toNum } from '../utils/format';
+
+const fmtType: Record<string, string> = {
+  transfer: 'Перевод',
+  p2p: 'P2P',
+};
+
+const fmtStatus: Record<string, string> = {
+  completed: 'Выполнена',
+  pending: 'В обработке',
+  failed: 'Ошибка',
+};
 
 export default function History() {
   const [limit] = useState(50);
   const [offset, setOffset] = useState(0);
-  const { data, isLoading } = useGetHistoryQuery({ limit, offset });
+  const params: HistoryParams = { limit, offset };
+  const { data, isLoading } = useGetHistoryQuery(params);
+  const items: TransactionDto[] = data?.items ?? [];
 
   return (
     <Box>
@@ -23,16 +38,16 @@ export default function History() {
             </TableRow>
           </TableHead>
           <TableBody>
-            {data?.items.map((t: any) => (
+            {items.map((t) => (
               <TableRow key={t.id}>
-                <TableCell>{new Date(t.created_at).toLocaleString('ru-RU')}</TableCell>
-                <TableCell>{t.type}</TableCell>
-                <TableCell align="right">{parseFloat(t.amount).toFixed(2)} {t.currency}</TableCell>
-                <TableCell>{t.counterparty_phone || '—'}</TableCell>
-                <TableCell>{t.status}</TableCell>
+                <TableCell>{t.createdAt ? new Date(t.createdAt).toLocaleString('ru-RU') : '—'}</TableCell>
+                <TableCell>{fmtType[t.type] ?? t.type}</TableCell>
+                <TableCell align="right">{toNum(t.amount).toFixed(2)} {t.currency}</TableCell>
+                <TableCell>{t.counterpartyPhone || '—'}</TableCell>
+                <TableCell>{fmtStatus[t.status] ?? t.status}</TableCell>
               </TableRow>
             ))}
-            {!isLoading && data && data.items.length === 0 && (
+            {!isLoading && data && items.length === 0 && (
               <TableRow><TableCell colSpan={5} align="center">Операций нет</TableCell></TableRow>
             )}
           </TableBody>
@@ -40,7 +55,7 @@ export default function History() {
       </TableContainer>
       <Box sx={{ mt: 2, display: 'flex', gap: 2 }}>
         <Button disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - limit))}>Назад</Button>
-        <Button disabled={!data || data.items.length < limit} onClick={() => setOffset(offset + limit)}>Дальше</Button>
+        <Button disabled={!data || items.length < limit} onClick={() => setOffset(offset + limit)}>Дальше</Button>
       </Box>
     </Box>
   );

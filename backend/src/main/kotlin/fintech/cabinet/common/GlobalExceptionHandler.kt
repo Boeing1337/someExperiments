@@ -19,7 +19,6 @@ private val log = KotlinLogging.logger {}
  */
 @RestControllerAdvice
 class GlobalExceptionHandler {
-
     data class ErrorResponse(
         val error: String,
         val message: String,

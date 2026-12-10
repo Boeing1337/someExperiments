@@ -11,21 +11,16 @@ import java.util.UUID
 @Entity
 @Table(name = "categories")
 class CategoryEntity(
-
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     @Column(name = "id", updatable = false, nullable = false)
     val id: UUID = UUID.randomUUID(),
-
     @Column(unique = true, nullable = false)
     val name: String,
-
     @Column
     val icon: String? = null,
-
     @Column
     val color: String? = null,
-
     @Column(name = "is_system", nullable = false)
     val isSystem: Boolean = false,
 )

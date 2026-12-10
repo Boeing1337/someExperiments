@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
+import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 
@@ -21,14 +22,20 @@ class AnalyticsController(
     private val analyticsService: AnalyticsService,
     private val transfersService: TransfersService,
 ) {
-
     @GetMapping("/spending")
     @Operation(summary = "Расходы по категориям за период")
     fun spending(
         @AuthenticationPrincipal jwt: Jwt,
-        @RequestParam from: Instant,
-        @RequestParam to: Instant,
-    ): SpendingReport = analyticsService.spendingByCategory(UUID.fromString(jwt.subject), from, to)
+        @RequestParam(required = false) from: Instant?,
+        @RequestParam(required = false) to: Instant?,
+    ): SpendingReport {
+        val now = Instant.now()
+        return analyticsService.spendingByCategory(
+            UUID.fromString(jwt.subject),
+            from ?: now.minus(Duration.ofDays(30)),
+            to ?: now,
+        )
+    }
 
     @GetMapping("/export")
     @Operation(summary = "Экспорт выписки (CSV)")
@@ -37,6 +44,7 @@ class AnalyticsController(
         @RequestParam(required = false) from: Instant?,
         @RequestParam(required = false) to: Instant?,
         @RequestParam(defaultValue = "csv") format: String,
+        @RequestParam(defaultValue = "10000") limit: Int,
         response: HttpServletResponse,
     ) {
         if (format != "csv") {
@@ -44,19 +52,21 @@ class AnalyticsController(
             return
         }
         val userId = UUID.fromString(jwt.subject)
-        val history = transfersService.history(userId, HistoryFilter(from = from, to = to, limit = 10000, offset = 0))
-        val rows = history.items.map { tx ->
-            mapOf(
-                "id" to tx.id,
-                "type" to tx.type,
-                "amount" to tx.amount,
-                "currency" to tx.currency,
-                "counterparty_phone" to (tx.counterpartyPhone ?: ""),
-                "status" to tx.status,
-                "created_at" to tx.createdAt,
-                "description" to (tx.description ?: ""),
-            )
-        }
+        // Отдельный путь без капа history в 200 записей: полный объём выписки
+        val items = transfersService.historyForExport(userId, HistoryFilter(from = from, to = to, limit = limit, offset = 0))
+        val rows =
+            items.map { tx ->
+                mapOf(
+                    "id" to tx.id,
+                    "type" to tx.type,
+                    "amount" to tx.amount,
+                    "currency" to tx.currency,
+                    "counterparty_phone" to (tx.counterpartyPhone ?: ""),
+                    "status" to tx.status,
+                    "created_at" to tx.createdAt,
+                    "description" to (tx.description ?: ""),
+                )
+            }
         val csv = analyticsService.exportCsv(rows)
         response.contentType = "text/csv; charset=utf-8"
         response.setHeader("Content-Disposition", "attachment; filename=\"statement.csv\"")

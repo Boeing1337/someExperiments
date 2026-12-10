@@ -1,16 +1,12 @@
 package fintech.cabinet.modules.accounts
 
-import fintech.cabinet.common.ForbiddenException
 import fintech.cabinet.common.NotFoundException
-import fintech.cabinet.config.RabbitConfig
 import fintech.cabinet.db.entities.AccountEntity
 import fintech.cabinet.db.repositories.AccountRepository
 import fintech.cabinet.db.repositories.UserRepository
 import io.github.oshai.kotlinlogging.KotlinLogging
 import jakarta.persistence.OptimisticLockException
-import org.springframework.amqp.rabbit.core.RabbitTemplate
 import org.springframework.cache.annotation.CacheEvict
-import org.springframework.cache.annotation.CachePut
 import org.springframework.cache.annotation.Cacheable
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Service
@@ -38,7 +34,8 @@ data class BalanceDto(
 
 data class CreateAccountRequest(
     val name: String,
-    val type: String, // debit, credit, savings
+    // Тип счёта: debit, credit, savings
+    val type: String,
     val currency: String = "RUB",
 )
 
@@ -47,31 +44,40 @@ class AccountsService(
     private val accountRepository: AccountRepository,
     private val userRepository: UserRepository,
 ) {
-
     @Transactional(readOnly = true)
-    fun listForUser(userId: UUID): List<AccountDto> = accountRepository
-        .findByUserIdAndStatusNotOrderByCreatedAtAsc(userId, "closed")
-        .map { it.toDto() }
+    fun listForUser(userId: UUID): List<AccountDto> =
+        accountRepository
+            .findByUserIdAndStatusNotOrderByCreatedAtAsc(userId, "closed")
+            .map { it.toDto() }
 
     @Transactional
-    fun create(userId: UUID, req: CreateAccountRequest): AccountDto {
-        val saved = accountRepository.save(
-            AccountEntity(
-                userId = userId,
-                name = req.name,
-                type = req.type,
-                currency = req.currency,
-            ),
-        )
+    fun create(
+        userId: UUID,
+        req: CreateAccountRequest,
+    ): AccountDto {
+        val saved =
+            accountRepository.save(
+                AccountEntity(
+                    userId = userId,
+                    name = req.name,
+                    type = req.type,
+                    currency = req.currency,
+                ),
+            )
         return saved.toDto()
     }
 
-    @Cacheable(value = ["balances"], key = "#accountId")
+    @Cacheable(value = ["balances"], key = "#userId + ':' + #accountId")
     @Transactional(readOnly = true)
-    fun getBalance(userId: UUID, accountId: UUID): BalanceDto {
-        val account = accountRepository.findByIdOrNull(accountId)
-            ?: throw NotFoundException("Account", accountId)
-        if (account.userId != userId) throw ForbiddenException("You do not own this account")
+    fun getBalance(
+        userId: UUID,
+        accountId: UUID,
+    ): BalanceDto {
+        val account =
+            accountRepository.findByIdOrNull(accountId)
+                ?: throw NotFoundException("Account", accountId)
+        // IDOR: чужой счёт не отличаем от несуществующего — 404
+        if (account.userId != userId) throw NotFoundException("Account", accountId)
         return BalanceDto(accountId, account.balance, account.currency, cached = false)
     }
 
@@ -80,14 +86,16 @@ class AccountsService(
      * Used by transfers service.
      */
     @Transactional
-    @CacheEvict(value = ["balances"], key = "#accountId")
+    @CacheEvict(value = ["balances"], key = "#userId + ':' + #accountId")
     fun adjustBalanceWithLock(
+        userId: UUID,
         accountId: UUID,
         delta: BigDecimal,
         expectedVersion: Int,
     ): BalanceAdjustmentResult {
-        val account = accountRepository.findByIdForUpdate(accountId)
-            .orElseThrow { NotFoundException("Account", accountId) }
+        val account =
+            accountRepository.findByIdForUpdate(accountId)
+                .orElseThrow { NotFoundException("Account", accountId) }
         if (account.version != expectedVersion) {
             throw OptimisticLockException("Account version mismatch")
         }
@@ -106,8 +114,9 @@ class AccountsService(
     data class BalanceAdjustmentResult(val newBalance: BigDecimal, val newVersion: Int)
 
     @Transactional(readOnly = true)
-    fun getForUpdate(accountId: UUID): AccountEntity = accountRepository.findByIdForUpdate(accountId)
-        .orElseThrow { NotFoundException("Account", accountId) }
+    fun getForUpdate(accountId: UUID): AccountEntity =
+        accountRepository.findByIdForUpdate(accountId)
+            .orElseThrow { NotFoundException("Account", accountId) }
 
     private fun AccountEntity.toDto() = AccountDto(id, name, type, currency, balance, status)
 }

@@ -5,7 +5,6 @@ import io.jsonwebtoken.security.Keys
 import org.springframework.stereotype.Component
 import java.time.Duration
 import java.time.Instant
-import java.util.Base64
 import java.util.Date
 import javax.crypto.SecretKey
 
@@ -18,7 +17,6 @@ import javax.crypto.SecretKey
 class JwtUtil(
     private val jwtProperties: JwtProperties,
 ) {
-
     private val accessKey: SecretKey = Keys.hmacShaKeyFor(jwtProperties.secretKey.toByteArray())
     private val refreshKey: SecretKey = Keys.hmacShaKeyFor(jwtProperties.refreshSecretKey.toByteArray())
 
@@ -35,37 +33,44 @@ class JwtUtil(
     )
 
     /** Выпустить пару access + refresh tokens. */
-    fun issue(userId: String, email: String, phone: String): TokenPair {
+    fun issue(
+        userId: String,
+        email: String,
+        phone: String,
+    ): TokenPair {
         val now = Instant.now()
         val accessExp = now.plus(jwtProperties.accessTtl)
         val refreshExp = now.plus(jwtProperties.refreshTtl)
 
-        val access = Jwts.builder()
-            .subject(userId)
-            .claim("email", email)
-            .claim("phone", phone)
-            .issuedAt(Date.from(now))
-            .expiration(Date.from(accessExp))
-            .signWith(accessKey)
-            .compact()
+        val access =
+            Jwts.builder()
+                .subject(userId)
+                .claim("email", email)
+                .claim("phone", phone)
+                .issuedAt(Date.from(now))
+                .expiration(Date.from(accessExp))
+                .signWith(accessKey)
+                .compact()
 
-        val refresh = Jwts.builder()
-            .subject(userId)
-            .claim("email", email)
-            .claim("phone", phone)
-            .issuedAt(Date.from(now))
-            .expiration(Date.from(refreshExp))
-            .signWith(refreshKey)
-            .compact()
+        val refresh =
+            Jwts.builder()
+                .subject(userId)
+                .claim("email", email)
+                .claim("phone", phone)
+                .issuedAt(Date.from(now))
+                .expiration(Date.from(refreshExp))
+                .signWith(refreshKey)
+                .compact()
 
         return TokenPair(access, refresh, jwtProperties.accessTtl.seconds)
     }
 
     fun parseAccess(token: String): Claims {
-        val jws = Jwts.parser()
-            .verifyWith(accessKey)
-            .build()
-            .parseSignedClaims(token)
+        val jws =
+            Jwts.parser()
+                .verifyWith(accessKey)
+                .build()
+                .parseSignedClaims(token)
         val payload = jws.payload
         return Claims(
             subject = payload.subject,
@@ -75,10 +80,11 @@ class JwtUtil(
     }
 
     fun parseRefresh(token: String): Claims {
-        val jws = Jwts.parser()
-            .verifyWith(refreshKey)
-            .build()
-            .parseSignedClaims(token)
+        val jws =
+            Jwts.parser()
+                .verifyWith(refreshKey)
+                .build()
+                .parseSignedClaims(token)
         val payload = jws.payload
         return Claims(
             subject = payload.subject,

@@ -1,6 +1,5 @@
 package fintech.cabinet.modules.accounts
 
-import fintech.cabinet.modules.accounts.AccountsService
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
@@ -20,10 +19,11 @@ import java.util.UUID
 class AccountsController(
     private val accountsService: AccountsService,
 ) {
-
     @GetMapping
     @Operation(summary = "Список счетов текущего пользователя")
-    fun list(@AuthenticationPrincipal jwt: Jwt): Map<String, Any> {
+    fun list(
+        @AuthenticationPrincipal jwt: Jwt,
+    ): Map<String, Any> {
         val userId = UUID.fromString(jwt.subject)
         return mapOf("accounts" to accountsService.listForUser(userId))
     }

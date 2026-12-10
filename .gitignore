@@ -42,3 +42,6 @@ pino-*.log
 # Tests
 test-results/
 playwright-report/
+
+# Gradle cache
+**/.gradle/

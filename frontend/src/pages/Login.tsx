@@ -4,11 +4,14 @@ import {
 } from '@mui/material';
 import { Visibility, VisibilityOff } from '@mui/icons-material';
 import { useDispatch } from 'react-redux';
+import { useNavigate } from 'react-router-dom';
 import { useLoginMutation, useVerifyOtpMutation } from '../api/api';
+import type { ErrorResponse } from '../api/api';
 import { setTokens, setOtpRequired } from '../store/slices/authSlice';
 
 export default function Login() {
   const dispatch = useDispatch();
+  const nav = useNavigate();
   const [login, { isLoading: loginLoading }] = useLoginMutation();
   const [verifyOtp, { isLoading: otpLoading }] = useVerifyOtpMutation();
 
@@ -29,9 +32,11 @@ export default function Login() {
         dispatch(setOtpRequired({ userId: res.userId }));
       } else if (res.accessToken && res.refreshToken && res.user) {
         dispatch(setTokens({ accessToken: res.accessToken, refreshToken: res.refreshToken, user: res.user }));
+        nav('/');
       }
-    } catch (err: any) {
-      setError(err.data?.message || 'Ошибка входа');
+    } catch (err) {
+      const errData = (err as { data?: ErrorResponse })?.data;
+      setError(errData?.message || 'Ошибка входа');
     }
   };
 
@@ -41,8 +46,10 @@ export default function Login() {
     try {
       const res = await verifyOtp({ userId: otpUserId, code }).unwrap();
       dispatch(setTokens({ accessToken: res.accessToken, refreshToken: res.refreshToken, user: res.user }));
-    } catch (err: any) {
-      setError(err.data?.message || 'Неверный код');
+      nav('/');
+    } catch (err) {
+      const errData = (err as { data?: ErrorResponse })?.data;
+      setError(errData?.message || 'Неверный код');
     }
   };
 

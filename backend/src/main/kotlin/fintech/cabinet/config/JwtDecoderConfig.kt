@@ -21,11 +21,11 @@ import javax.crypto.SecretKey
 class JwtDecoderConfig(
     private val jwtProperties: JwtProperties,
 ) {
-
-    private val accessKey: SecretKey = javax.crypto.spec.SecretKeySpec(
-        jwtProperties.secretKey.toByteArray(Charsets.UTF_8),
-        "HmacSHA256",
-    )
+    private val accessKey: SecretKey =
+        javax.crypto.spec.SecretKeySpec(
+            jwtProperties.secretKey.toByteArray(Charsets.UTF_8),
+            "HmacSHA256",
+        )
 
     @Bean
     fun jwtDecoder(): JwtDecoder {

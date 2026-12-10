@@ -19,8 +19,13 @@ import java.util.UUID
 
 interface UserRepository : JpaRepository<UserEntity, UUID> {
     fun findByEmail(email: String): Optional<UserEntity>
+
     fun findByPhone(phone: String): Optional<UserEntity>
-    fun existsByEmailOrPhone(email: String, phone: String): Boolean
+
+    fun existsByEmailOrPhone(
+        email: String,
+        phone: String,
+    ): Boolean
 }
 
 interface RefreshTokenRepository : JpaRepository<RefreshTokenEntity, UUID> {
@@ -31,24 +36,28 @@ interface RefreshTokenRepository : JpaRepository<RefreshTokenEntity, UUID> {
 }
 
 interface OtpCodeRepository : JpaRepository<OtpCodeEntity, UUID> {
-    @Query("""
+    @Query(
+        """
         SELECT o FROM OtpCodeEntity o
         WHERE o.userId = :userId AND o.codeHash = :codeHash AND o.purpose = :purpose
         ORDER BY o.createdAt DESC
         LIMIT 1
-    """)
+    """,
+    )
     fun findLast(
         @Param("userId") userId: UUID,
         @Param("codeHash") codeHash: String,
         @Param("purpose") purpose: String,
     ): Optional<OtpCodeEntity>
 
-    @Query("""
+    @Query(
+        """
         SELECT o FROM OtpCodeEntity o
         WHERE o.userId = :userId AND o.purpose = :purpose
         ORDER BY o.createdAt DESC
         LIMIT 1
-    """)
+    """,
+    )
     fun findLastForUser(
         @Param("userId") userId: UUID,
         @Param("purpose") purpose: String,
@@ -56,26 +65,46 @@ interface OtpCodeRepository : JpaRepository<OtpCodeEntity, UUID> {
 }
 
 interface AccountRepository : JpaRepository<AccountEntity, UUID> {
-    fun findByUserIdAndStatusNotOrderByCreatedAtAsc(userId: UUID, status: String): List<AccountEntity>
+    fun findByUserIdAndStatusNotOrderByCreatedAtAsc(
+        userId: UUID,
+        status: String,
+    ): List<AccountEntity>
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT a FROM AccountEntity a WHERE a.id = :id")
-    fun findByIdForUpdate(@Param("id") id: UUID): Optional<AccountEntity>
+    fun findByIdForUpdate(
+        @Param("id") id: UUID,
+    ): Optional<AccountEntity>
 }
 
 interface TransactionRepository : JpaRepository<TransactionEntity, UUID> {
-    fun findByIdempotencyKeyAndUserId(key: String, userId: UUID): Optional<TransactionEntity>
+    fun findByIdempotencyKeyAndUserId(
+        key: String,
+        userId: UUID,
+    ): Optional<TransactionEntity>
 
-    @Query("""
-        SELECT t FROM TransactionEntity t
-        WHERE t.userId = :userId
-          AND (:from IS NULL OR t.createdAt >= :from)
-          AND (:to IS NULL OR t.createdAt < :to)
-          AND (:minAmount IS NULL OR t.amount >= :minAmount)
-          AND (:maxAmount IS NULL OR t.amount <= :maxAmount)
-          AND (:categoryId IS NULL OR t.categoryId = :categoryId)
-        ORDER BY t.createdAt DESC
-    """)
+    @Query(
+        value = """
+        SELECT te.* FROM fintech.transactions te
+        WHERE te.user_id = :userId
+          AND (CAST(:from AS timestamptz) IS NULL OR te.created_at >= CAST(:from AS timestamptz))
+          AND (CAST(:to AS timestamptz) IS NULL OR te.created_at < CAST(:to AS timestamptz))
+          AND (CAST(:minAmount AS numeric) IS NULL OR te.amount >= CAST(:minAmount AS numeric))
+          AND (CAST(:maxAmount AS numeric) IS NULL OR te.amount <= CAST(:maxAmount AS numeric))
+          AND (CAST(:categoryId AS uuid) IS NULL OR te.category_id = CAST(:categoryId AS uuid))
+        ORDER BY te.created_at DESC
+    """,
+        countQuery = """
+        SELECT count(*) FROM fintech.transactions te
+        WHERE te.user_id = :userId
+          AND (CAST(:from AS timestamptz) IS NULL OR te.created_at >= CAST(:from AS timestamptz))
+          AND (CAST(:to AS timestamptz) IS NULL OR te.created_at < CAST(:to AS timestamptz))
+          AND (CAST(:minAmount AS numeric) IS NULL OR te.amount >= CAST(:minAmount AS numeric))
+          AND (CAST(:maxAmount AS numeric) IS NULL OR te.amount <= CAST(:maxAmount AS numeric))
+          AND (CAST(:categoryId AS uuid) IS NULL OR te.category_id = CAST(:categoryId AS uuid))
+    """,
+        nativeQuery = true,
+    )
     fun search(
         @Param("userId") userId: UUID,
         @Param("from") from: Instant?,
@@ -86,8 +115,9 @@ interface TransactionRepository : JpaRepository<TransactionEntity, UUID> {
         pageable: Pageable,
     ): Page<TransactionEntity>
 
-    @Query("""
-        SELECT COALESCE(SUM(t.amount), 0), COALESCE(COUNT(t), 0), COALESCE(c.name, 'Прочее') AS categoryName
+    @Query(
+        """
+        SELECT COALESCE(SUM(t.amount), 0) AS total, COALESCE(COUNT(t), 0) AS itemCount, COALESCE(c.name, 'Прочее') AS categoryName
         FROM TransactionEntity t
         LEFT JOIN CategoryEntity c ON c.id = t.categoryId
         WHERE t.userId = :userId
@@ -96,7 +126,8 @@ interface TransactionRepository : JpaRepository<TransactionEntity, UUID> {
           AND t.type IN ('transfer','withdrawal','p2p')
         GROUP BY t.categoryId, c.name
         ORDER BY SUM(t.amount) DESC
-    """)
+    """,
+    )
     fun spendingByCategory(
         @Param("userId") userId: UUID,
         @Param("from") from: Instant,

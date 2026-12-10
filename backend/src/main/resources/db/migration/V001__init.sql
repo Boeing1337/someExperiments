@@ -160,7 +160,23 @@ CREATE TABLE IF NOT EXISTS transactions_default PARTITION OF transactions DEFAUL
 CREATE INDEX idx_transactions_user_date    ON transactions (user_id, created_at DESC);
 CREATE INDEX idx_transactions_account      ON transactions (from_account_id);
 CREATE INDEX idx_transactions_category     ON transactions (category_id);
-CREATE INDEX idx_transactions_idempotency  ON transactions (idempotency_key) WHERE idempotency_key IS NOT NULL;
+-- Идемпотентность: UNIQUE (user_id, idempotency_key).
+-- На родительской partitioned-таблице UNIQUE обязан включать ключ
+-- партиционирования (created_at), поэтому создаём уникальный индекс
+-- на каждой партиции — защита от повторного списания при replay.
+DO $$
+DECLARE part TEXT;
+BEGIN
+    FOR part IN
+        SELECT tablename FROM pg_tables
+        WHERE schemaname = 'fintech' AND tablename LIKE 'transactions\_%'
+    LOOP
+        EXECUTE format(
+            'CREATE UNIQUE INDEX IF NOT EXISTS %I ON fintech.%I (user_id, idempotency_key) WHERE idempotency_key IS NOT NULL',
+            'uq_' || part || '_idem', part
+        );
+    END LOOP;
+END $$;
 -- GIN-индекс для поиска по описанию
 CREATE INDEX idx_transactions_description  ON transactions USING GIN (to_tsvector('russian', description))
     WHERE description IS NOT NULL;

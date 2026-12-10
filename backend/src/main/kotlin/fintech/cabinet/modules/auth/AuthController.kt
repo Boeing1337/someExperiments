@@ -19,29 +19,36 @@ import org.springframework.web.bind.annotation.RestController
 class AuthController(
     private val authService: AuthService,
 ) {
-
     @PostMapping("/register")
     @Operation(summary = "Регистрация пользователя")
-    fun register(@Valid @RequestBody req: RegisterRequest): ResponseEntity<Any> {
+    fun register(
+        @Valid @RequestBody req: RegisterRequest,
+    ): ResponseEntity<Any> {
         val res = authService.register(req)
         return ResponseEntity.status(201).body(res)
     }
 
     @PostMapping("/login")
     @Operation(summary = "Вход (email + пароль)")
-    fun login(@Valid @RequestBody req: LoginRequest): Any {
+    fun login(
+        @Valid @RequestBody req: LoginRequest,
+    ): Any {
         return authService.login(req)
     }
 
     @PostMapping("/otp/verify")
     @Operation(summary = "Подтверждение OTP (2FA)")
-    fun verifyOtp(@Valid @RequestBody req: OtpVerifyRequest): Any {
+    fun verifyOtp(
+        @Valid @RequestBody req: OtpVerifyRequest,
+    ): Any {
         return authService.verifyOtp(req)
     }
 
     @PostMapping("/refresh")
     @Operation(summary = "Обновление пары токенов (rotation)")
-    fun refresh(@Valid @RequestBody req: RefreshRequest): Any {
+    fun refresh(
+        @Valid @RequestBody req: RefreshRequest,
+    ): Any {
         return authService.refresh(req.refreshToken)
     }
 }

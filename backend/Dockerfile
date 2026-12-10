@@ -25,7 +25,6 @@ RUN gradle bootJar --no-daemon -x test
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
 ENV JAVA_OPTS="-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0 -Dfile.encoding=UTF-8 -Duser.language=ru -Duser.country=RU"
-ENV SPRING_PROFILES_ACTIVE=production
 COPY --from=builder /workspace/build/libs/fintech-cabinet-backend.jar app.jar
 EXPOSE 4000
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \

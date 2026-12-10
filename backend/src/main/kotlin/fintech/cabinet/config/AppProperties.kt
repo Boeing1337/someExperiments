@@ -17,17 +17,21 @@ class AppProperties {
     var sms: Sms = Sms()
 
     data class Cors(var allowedOrigins: List<String> = listOf("http://localhost:3000"))
+
     data class RateLimit(
         var windowMs: Long = 60_000,
         var maxRequests: Int = 100,
         var authWindowMs: Long = 900_000,
         var authMaxRequests: Int = 10,
     )
+
     data class Otp(
         var ttl: Duration = Duration.ofMinutes(5),
         var maxAttempts: Int = 3,
     )
+
     data class Bcrypt(var rounds: Int = 12)
+
     data class Sms(var apiKey: String = "", var sender: String = "FINTECH")
 }
 

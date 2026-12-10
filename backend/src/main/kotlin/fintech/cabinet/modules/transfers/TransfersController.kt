@@ -1,7 +1,5 @@
 package fintech.cabinet.modules.transfers
 
-import fintech.cabinet.modules.transfers.HistoryFilter
-import fintech.cabinet.modules.transfers.TransferRequest
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -23,7 +21,6 @@ import java.util.UUID
 class TransfersController(
     private val transfersService: TransfersService,
 ) {
-
     @PostMapping
     @Operation(summary = "Выполнить перевод (заголовок Idempotency-Key)")
     fun transfer(

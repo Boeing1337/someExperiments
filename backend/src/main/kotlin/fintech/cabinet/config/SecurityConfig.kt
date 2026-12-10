@@ -23,20 +23,20 @@ class SecurityConfig(
     private val appProperties: AppProperties,
     private val auditLogFilter: AuditLogFilter,
 ) {
-
     @Bean
     fun passwordEncoder(): PasswordEncoder = BCryptPasswordEncoder(appProperties.bcrypt.rounds)
 
     @Bean
     fun corsConfigurationSource(): CorsConfigurationSource {
-        val config = CorsConfiguration().apply {
-            allowedOrigins = appProperties.cors.allowedOrigins
-            allowedMethods = listOf("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
-            allowedHeaders = listOf("*")
-            exposedHeaders = listOf("Authorization", "Idempotency-Key")
-            allowCredentials = true
-            maxAge = 3600
-        }
+        val config =
+            CorsConfiguration().apply {
+                allowedOrigins = appProperties.cors.allowedOrigins
+                allowedMethods = listOf("GET", "POST", "PUT", "DELETE", "OPTIONS")
+                allowedHeaders = listOf("Authorization", "Content-Type", "Idempotency-Key")
+                exposedHeaders = listOf("Authorization", "Idempotency-Key")
+                allowCredentials = true
+                maxAge = 3600
+            }
         return UrlBasedCorsConfigurationSource().apply {
             registerCorsConfiguration("/**", config)
         }

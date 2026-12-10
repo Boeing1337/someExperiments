@@ -1,47 +1,37 @@
 package fintech.cabinet.modules.notifications
 
-import com.fasterxml.jackson.databind.ObjectMapper
 import fintech.cabinet.config.RabbitConfig
 import io.github.oshai.kotlinlogging.KotlinLogging
-import org.springframework.amqp.core.Message
 import org.springframework.amqp.rabbit.annotation.RabbitListener
-import org.springframework.amqp.support.AmqpHeaders
-import org.springframework.messaging.handler.annotation.Header
 import org.springframework.messaging.handler.annotation.Payload
 import org.springframework.stereotype.Component
-import java.util.UUID
 
 private val log = KotlinLogging.logger {}
 
 /**
+ * Формат сообщения в notifications.exchange (публикуют TransfersService/AuthService).
+ */
+data class NotificationMsg(
+    val userId: String = "",
+    val channel: String = "",
+    val title: String? = null,
+    val body: String? = null,
+)
+
+/**
  * Consumer notifications queue.
  * In production: replace stub senders with real SMS/push/email providers.
+ * Ack делает контейнер (AUTO); при исключении сообщение уйдёт по конфигу retry/DLQ.
  */
 @Component
-class NotificationsConsumer(
-    private val objectMapper: ObjectMapper,
-) {
-
+class NotificationsConsumer {
     @RabbitListener(queues = [RabbitConfig.QUEUE])
     fun onMessage(
-        @Payload payload: ByteArray,
-        @Header(name = AmqpHeaders.DELIVERY_TAG) deliveryTag: Long,
-        channel: com.rabbitmq.client.Channel,
+        @Payload notification: NotificationMsg,
     ) {
-        try {
-            val notification = objectMapper.readTree(payload)
-            val userId = UUID.fromString(notification.path("userId").asText())
-            val channelName = notification.path("channel").asText()
-            val title = notification.path("title").asText("")
-            val body = notification.path("body").asText()
-            // Persist to DB (in production) and send via provider
-            log.info { "Stub send $channelName to user=$userId: $title — $body" }
-            // Acknowledge
-            channel.basicAck(deliveryTag, false)
-        } catch (e: Exception) {
-            log.error(e) { "Failed to process notification" }
-            // Reject, do not requeue (DLQ will receive)
-            channel.basicNack(deliveryTag, false, false)
+        log.info {
+            "Stub send ${notification.channel} to user=${notification.userId}: " +
+                "${notification.title.orEmpty()} — ${notification.body.orEmpty()}"
         }
     }
 }
