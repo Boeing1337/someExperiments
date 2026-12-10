@@ -46,4 +46,9 @@ data class OtpRequiredResponse(
     val otpRequired: Boolean = true,
     val userId: java.util.UUID,
     val message: String = "OTP code sent to your phone",
+    /**
+     * Демо-канал доставки: код прямо в теле ответа (SMS-шлюза в проекте нет).
+     * Заполняется ТОЛЬКО при активном профиле development.
+     */
+    val devOtp: String? = null,
 )

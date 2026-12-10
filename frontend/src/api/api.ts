@@ -29,6 +29,8 @@ export interface OtpRequiredResponse {
   otpRequired: true;
   userId: string;
   message?: string;
+  /** Demo delivery channel: the OTP itself, present only in the dev profile. */
+  devOtp?: string;
 }
 
 /** /auth/login can return either the OTP challenge or the full token pair. */
@@ -36,6 +38,8 @@ export interface LoginResponse {
   otpRequired?: boolean;
   userId?: string;
   message?: string;
+  /** Demo delivery channel: the OTP itself, present only in the dev profile. */
+  devOtp?: string;
   accessToken?: string;
   refreshToken?: string;
   user?: UserDto;

@@ -17,6 +17,7 @@ import org.junit.jupiter.api.assertThrows
 import org.mockito.kotlin.any
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
+import org.springframework.core.env.StandardEnvironment
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
 import java.time.Duration
 import java.util.Optional
@@ -49,6 +50,7 @@ class AuthServiceTest {
             passwordEncoder,
             jwtUtil,
             appProperties,
+            StandardEnvironment(),
         )
 
     @Test

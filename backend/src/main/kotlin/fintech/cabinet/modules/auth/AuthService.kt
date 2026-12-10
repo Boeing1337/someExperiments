@@ -20,6 +20,7 @@ import fintech.cabinet.modules.auth.dto.OtpVerifyRequest
 import fintech.cabinet.modules.auth.dto.RegisterRequest
 import fintech.cabinet.modules.auth.dto.UserDto
 import io.github.oshai.kotlinlogging.KotlinLogging
+import org.springframework.core.env.Environment
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -40,11 +41,16 @@ class AuthService(
     private val passwordEncoder: PasswordEncoder,
     private val jwtUtil: JwtUtil,
     private val appProperties: AppProperties,
+    private val environment: Environment,
 ) {
     companion object {
         /** OTP-purpose, для которых разрешено выдавать access/refresh токены. */
         private val TOKEN_ISSUING_PURPOSES = setOf("login")
     }
+
+    /** Демо-канал OTP в теле ответа — только под development-профилем. */
+    private val isDev
+        get() = "development" in environment.activeProfiles
 
     @Transactional
     fun register(req: RegisterRequest): OtpRequiredResponse {
@@ -62,8 +68,8 @@ class AuthService(
                     middleName = req.middleName,
                 ),
             )
-        issueOtp(user.id, "login", user.phone)
-        return OtpRequiredResponse(userId = user.id)
+        val code = issueOtp(user.id, "login", user.phone)
+        return OtpRequiredResponse(userId = user.id, devOtp = code.takeIf { isDev })
     }
 
     @Transactional
@@ -85,8 +91,8 @@ class AuthService(
         userRepository.save(user)
 
         if (user.twoFactorEnabled) {
-            issueOtp(user.id, "login", user.phone)
-            return OtpRequiredResponse(userId = user.id)
+            val code = issueOtp(user.id, "login", user.phone)
+            return OtpRequiredResponse(userId = user.id, devOtp = code.takeIf { isDev })
         }
         return issueTokenPair(user)
     }

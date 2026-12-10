@@ -21,6 +21,7 @@ export default function Login() {
   const [error, setError] = useState<string | null>(null);
 
   const [otpUserId, setOtpUserId] = useState<string | null>(null);
+  const [devOtp, setDevOtp] = useState<string | null>(null);
   const [code, setCode] = useState('');
 
   const onLogin = async () => {
@@ -29,6 +30,7 @@ export default function Login() {
       const res = await login({ email, password }).unwrap();
       if (res.otpRequired && res.userId) {
         setOtpUserId(res.userId);
+        setDevOtp(res.devOtp ?? null);
         dispatch(setOtpRequired({ userId: res.userId }));
       } else if (res.accessToken && res.refreshToken && res.user) {
         dispatch(setTokens({ accessToken: res.accessToken, refreshToken: res.refreshToken, user: res.user }));
@@ -96,6 +98,11 @@ export default function Login() {
             <Typography variant="body1" gutterBottom>
               На ваш телефон отправлен SMS-код подтверждения.
             </Typography>
+            {devOtp && (
+              <Alert severity="info">
+                Демо-канал (SMS-шлюза нет): ваш код — <b>{devOtp}</b>
+              </Alert>
+            )}
             <TextField
               fullWidth label="Код (6 цифр)" margin="normal"
               value={code} onChange={(e) => setCode(e.target.value)}
