@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import {
   Box, Paper, TextField, Button, Typography, MenuItem, Alert, Grid, Divider,
+  Autocomplete,
 } from '@mui/material';
-import { useListAccountsQuery, useCreateTransferMutation } from '../api/api';
-import type { AccountDto, ErrorResponse, TransferRequest } from '../api/api';
+import { useListAccountsQuery, useCreateTransferMutation, useSearchRecipientsQuery } from '../api/api';
+import type { AccountDto, ErrorResponse, Recipient, TransferRequest } from '../api/api';
 import { toNum } from '../utils/format';
 
 export default function Transfers() {
@@ -15,6 +16,13 @@ export default function Transfers() {
   const [mode, setMode] = useState<'account' | 'phone'>('account');
   const [toAccountId, setToAccountId] = useState('');
   const [phone, setPhone] = useState('');
+  // Live-search получателей: пустой ввод — первые 10, дальше — по префиксу телефона.
+  const [phoneQuery, setPhoneQuery] = useState('');
+  const { data: recipientsData } = useSearchRecipientsQuery(phoneQuery || undefined, {
+    skip: mode !== 'phone',
+  });
+  const recipients: Recipient[] = recipientsData?.recipients ?? [];
+
   const [amount, setAmount] = useState('');
   const [description, setDescription] = useState('');
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
@@ -98,10 +106,29 @@ export default function Transfers() {
             </Grid>
           ) : (
             <Grid item xs={12}>
-              <TextField
-                fullWidth label="Телефон получателя" placeholder="+79991234567"
-                value={phone} onChange={(e) => setPhone(e.target.value)}
-              />
+            <Autocomplete
+              fullWidth
+              options={recipients}
+              getOptionLabel={(r: Recipient) => r.phone}
+              isOptionEqualToValue={(o: Recipient, v: Recipient) => o.phone === v.phone}
+              value={recipients.find((r) => r.phone === phone) ?? null}
+              onInputChange={(_, v) => { setPhoneQuery(v); setPhone(v); }}
+              onChange={(_, v) => setPhone(v?.phone ?? '')}
+              renderOption={(props, r: Recipient) => {
+                const { key, ...rest } = props;
+                return (
+                  <li key={key} {...rest}>
+                    <b>{r.phone}</b>&nbsp; — {r.firstName} {r.lastName}
+                  </li>
+                );
+              }}
+              renderInput={(params) => (
+                <TextField
+                  {...params}
+                  label="Телефон получателя" placeholder="Начните вводить +7…"
+                />
+              )}
+            />
             </Grid>
           )}
           <Grid item xs={6}>

@@ -26,6 +26,9 @@ interface UserRepository : JpaRepository<UserEntity, UUID> {
         email: String,
         phone: String,
     ): Boolean
+
+    /** Поиск получателей P2P по префиксу телефона; пустой префикс — первые 10. */
+    fun findTop10ByPhoneStartingWithOrderByPhone(phone: String): List<UserEntity>
 }
 
 interface RefreshTokenRepository : JpaRepository<RefreshTokenEntity, UUID> {

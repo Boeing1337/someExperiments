@@ -20,7 +20,19 @@ import java.util.UUID
 @Tag(name = "Transfers", description = "Переводы между счетами и P2P по телефону (идемпотентные)")
 class TransfersController(
     private val transfersService: TransfersService,
+    private val userRepository: fintech.cabinet.db.repositories.UserRepository,
 ) {
+    @GetMapping("/recipients")
+    @Operation(summary = "Поиск получателей P2P по префиксу телефона (top-10, пустой prefix — первые 10)")
+    fun recipients(
+        @RequestParam(required = false, defaultValue = "") prefix: String,
+    ): Map<String, Any> {
+        val users =
+            userRepository.findTop10ByPhoneStartingWithOrderByPhone(prefix)
+                .map { mapOf("phone" to it.phone, "firstName" to it.firstName, "lastName" to it.lastName) }
+        return mapOf("recipients" to users)
+    }
+
     @PostMapping
     @Operation(summary = "Выполнить перевод (заголовок Idempotency-Key)")
     fun transfer(

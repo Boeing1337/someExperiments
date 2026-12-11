@@ -125,6 +125,12 @@ export interface TransferRequest {
   counterpartyPhone?: string;
 }
 
+export interface Recipient {
+  phone: string;
+  firstName: string;
+  lastName: string;
+}
+
 export interface TransferResult {
   id: string;
   status: string;
@@ -286,6 +292,9 @@ export const api = createApi({
       query: (params) => ({ url: '/transfers/history', params }),
       providesTags: ['Transaction'],
     }),
+    searchRecipients: builder.query<{ recipients: Recipient[] }, string | void>({
+      query: (prefix) => ({ url: '/transfers/recipients', params: prefix ? { prefix } : {} }),
+    }),
 
     // ---- Analytics ----
     getSpending: builder.query<SpendingReport, { from: string; to: string }>({
@@ -313,6 +322,7 @@ export const {
   useGetBalanceQuery,
   useCreateTransferMutation,
   useGetHistoryQuery,
+  useSearchRecipientsQuery,
   useGetSpendingQuery,
   useLazyExportStatementQuery,
 } = api;
